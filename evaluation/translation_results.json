@@ -6,48 +6,48 @@
   "candidates": [
     {
       "name": "Qwen3-0.6B",
-      "repo": "jncraton/Qwen3-0.6B-ct2-int8",
+      "repo": "jncraton/Qwen3-0.6B-ct2-int8@2c231d99a62d92312754253a8d1beff62dd502ec",
       "license": "Apache 2.0",
-      "chrf": 14.393005431791638,
-      "median_s": 0.19473949999974138,
-      "added_mb": 258,
-      "free_mb": 3237
+      "chrf": 13.214307276347148,
+      "median_s": 0.0459931500008679,
+      "added_mb": 412,
+      "free_mb": 3626
     },
     {
       "name": "NLLB-600M",
-      "repo": "JustFrederik/nllb-200-distilled-600M-ct2-int8",
+      "repo": "JustFrederik/nllb-200-distilled-600M-ct2-int8@302d78f00e6fdb50a1064059df7c392b735e9d05",
       "license": "CC BY-NC 4.0 (비상업)",
       "chrf": 30.92724660789955,
-      "median_s": 0.09876279999934923,
-      "added_mb": 1305,
-      "free_mb": 2316
+      "median_s": 0.04838040000140609,
+      "added_mb": 868,
+      "free_mb": 3174
     },
     {
       "name": "Qwen3-1.7B",
-      "repo": "jncraton/Qwen3-1.7B-ct2-int8",
+      "repo": "jncraton/Qwen3-1.7B-ct2-int8@4d92852b8d2733fe891aabec779e1d9c8a2f419c",
       "license": "Apache 2.0",
-      "chrf": 25.85276734945932,
-      "median_s": 0.2356461000008494,
-      "added_mb": 1742,
-      "free_mb": 1406
+      "chrf": 24.827734118091232,
+      "median_s": 0.14391690000229573,
+      "added_mb": 2056,
+      "free_mb": 1982
     },
     {
       "name": "NLLB-1.3B",
-      "repo": "JustFrederik/nllb-200-1.3B-ct2-int8",
+      "repo": "JustFrederik/nllb-200-1.3B-ct2-int8@1bc38c391686836b5f0e4a7baaecafd58659a881",
       "license": "CC BY-NC 4.0 (비상업)",
       "chrf": 30.844313231531878,
-      "median_s": 0.18614164999962668,
-      "added_mb": 1774,
-      "free_mb": 1648
+      "median_s": 0.08731689999876835,
+      "added_mb": 1959,
+      "free_mb": 2071
     },
     {
       "name": "Qwen3-4B",
-      "repo": "jncraton/Qwen3-4B-Instruct-2507-ct2-int8",
+      "repo": "jncraton/Qwen3-4B-Instruct-2507-ct2-int8@ab26c167dd687295980bbfc9f6b696f455b794c4",
       "license": "Apache 2.0",
-      "chrf": 29.51268088745363,
-      "median_s": 0.4559414499999548,
-      "added_mb": 3199,
-      "free_mb": 369
+      "chrf": 30.61889184348911,
+      "median_s": 0.2929521999994904,
+      "added_mb": 3659,
+      "free_mb": 364
     }
   ],
   "chosen": "NLLB-600M"

@@ -4,7 +4,9 @@ import deepl
 # 키 없을 때 쓰는 모델(evaluation/translation_results.md). "저장소@커밋": 남의 변환본이라 평가한 판으로 고정한다
 LOCAL_MODEL = "JustFrederik/nllb-200-distilled-600M-ct2-int8@302d78f00e6fdb50a1064059df7c392b735e9d05"
 MAX_NEW_TOKENS = 96  # 끝 토큰을 안 내고 계속 생성해도 지연이 이 길이에서 묶이게
-SYSTEM = ("You translate Japanese game voice chat into natural casual Korean. "
+# 말투는 원문을 따른다: 반말로 고정하면 존댓말 원문까지 반말이 된다(평가에서 확인, translation_results_casual_prompt.md)
+SYSTEM = ("You translate Japanese game voice chat into natural Korean. Keep the speaker's politeness level: "
+          "casual Japanese becomes casual Korean (반말), polite Japanese becomes polite Korean (존댓말). "
           "Output only the Korean translation of the last message, nothing else.")
 _QUOTES = [('"', '"'), ("'", "'"), ("「", "」"), ("『", "』")]
 
