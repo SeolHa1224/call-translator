@@ -1,0 +1,9 @@
+{
+  "deepl_api_key": "",
+  "output_device": null,
+  "edit_key": "f9",
+  "listen_lang": "ja",
+  "my_lang": "ko",
+  "whisper_model": "large-v3",
+  "debug_log": false
+}

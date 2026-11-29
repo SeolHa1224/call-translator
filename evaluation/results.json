@@ -1,0 +1,80 @@
+[
+  {
+    "name": "출발점",
+    "splitter": "rms",
+    "model": "large-v3-turbo",
+    "beam": 1,
+    "cer": 0.22609970674486804,
+    "segments": 535,
+    "forced": 269,
+    "dropped": 66,
+    "dropped_noise": 33,
+    "dropped_lang": 33,
+    "rtf": 0.14528063722730297
+  },
+  {
+    "name": "A",
+    "splitter": "rms",
+    "model": "large-v3-turbo",
+    "beam": 5,
+    "cer": 0.21700879765395895,
+    "segments": 535,
+    "forced": 269,
+    "dropped": 73,
+    "dropped_noise": 39,
+    "dropped_lang": 34,
+    "rtf": 0.2007275370258739
+  },
+  {
+    "name": "B",
+    "splitter": "rms",
+    "model": "large-v3",
+    "beam": 5,
+    "cer": 0.26627565982404694,
+    "segments": 535,
+    "forced": 269,
+    "dropped": 122,
+    "dropped_noise": 101,
+    "dropped_lang": 21,
+    "rtf": 0.34701820430057906
+  },
+  {
+    "name": "A8",
+    "splitter": "rms8",
+    "model": "large-v3-turbo",
+    "beam": 5,
+    "cer": 0.1693548387096774,
+    "segments": 353,
+    "forced": 83,
+    "dropped": 37,
+    "dropped_noise": 23,
+    "dropped_lang": 14,
+    "rtf": 0.14387415706754705
+  },
+  {
+    "name": "C",
+    "splitter": "vad",
+    "model": "large-v3-turbo",
+    "beam": 5,
+    "cer": 0.19457478005865103,
+    "segments": 414,
+    "forced": 35,
+    "dropped": 48,
+    "dropped_noise": 10,
+    "dropped_lang": 38,
+    "rtf": 0.17271098559888462
+  },
+  {
+    "name": "D",
+    "splitter": "vad",
+    "model": "large-v3",
+    "beam": 5,
+    "cer": 0.19310850439882699,
+    "segments": 414,
+    "forced": 35,
+    "dropped": 77,
+    "dropped_noise": 67,
+    "dropped_lang": 10,
+    "rtf": 0.21959353737885323
+  }
+]

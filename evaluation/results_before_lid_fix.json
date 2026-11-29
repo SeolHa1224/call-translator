@@ -1,0 +1,57 @@
+[
+  {
+    "name": "출발점",
+    "splitter": "rms",
+    "model": "large-v3-turbo",
+    "beam": 1,
+    "cer": 0.7086510263929618,
+    "segments": 535,
+    "forced": 269,
+    "dropped": 342,
+    "rtf": 0.10881985514344988
+  },
+  {
+    "name": "A",
+    "splitter": "rms",
+    "model": "large-v3-turbo",
+    "beam": 5,
+    "cer": 0.7055718475073314,
+    "segments": 535,
+    "forced": 269,
+    "dropped": 345,
+    "rtf": 0.10838497937006274
+  },
+  {
+    "name": "B",
+    "splitter": "rms",
+    "model": "large-v3",
+    "beam": 5,
+    "cer": 0.7994134897360704,
+    "segments": 535,
+    "forced": 269,
+    "dropped": 404,
+    "rtf": 0.23477351596863225
+  },
+  {
+    "name": "C",
+    "splitter": "vad",
+    "model": "large-v3-turbo",
+    "beam": 5,
+    "cer": 0.6866568914956012,
+    "segments": 414,
+    "forced": 35,
+    "dropped": 233,
+    "rtf": 0.12451711773612764
+  },
+  {
+    "name": "D",
+    "splitter": "vad",
+    "model": "large-v3",
+    "beam": 5,
+    "cer": 0.7759530791788857,
+    "segments": 414,
+    "forced": 35,
+    "dropped": 292,
+    "rtf": 0.20318114260853598
+  }
+]

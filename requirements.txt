@@ -1,0 +1,8 @@
+faster-whisper>=1.1
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*
+soundcard>=0.4.3
+numpy
+deepl>=2.0
+keyboard
+pytest
