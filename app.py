@@ -8,6 +8,8 @@ from collections import deque
 import tkinter as tk
 from pathlib import Path
 
+from translate import LOCAL_MODEL, LocalTranslator, Translator
+
 DEFAULTS = {"deepl_api_key": "", "output_device": None, "edit_key": "f9",
             "listen_lang": "ja", "my_lang": "ko", "whisper_model": "large-v3", "debug_log": False}
 
@@ -18,9 +20,17 @@ def load_config(path="config.json") -> dict:
     if p.exists():
         cfg.update(json.loads(p.read_text(encoding="utf-8-sig")))
     cfg["deepl_api_key"] = os.environ.get("DEEPL_API_KEY") or cfg["deepl_api_key"]
-    if not cfg["deepl_api_key"]:
-        raise SystemExit("DEEPL_API_KEY 환경변수나 config.json에 DeepL 키를 넣어주세요")
     return cfg
+
+
+def make_translator(cfg: dict):
+    """키가 있으면 DeepL, 없으면 로컬 모델. (번역기, 자막 창에 띄울 이름)"""
+    if cfg["deepl_api_key"]:
+        return Translator(cfg["deepl_api_key"]), "DeepL"
+    if (cfg["listen_lang"], cfg["my_lang"]) != ("ja", "ko"):  # 평가하지 않은 조합을 조용히 돌리지 않는다
+        raise RuntimeError("이 언어 조합은 DeepL 키가 필요합니다 (config.json의 deepl_api_key)")
+    tr = LocalTranslator(LOCAL_MODEL)
+    return tr, tr.label
 
 
 def main():
@@ -31,7 +41,6 @@ def main():
     from audio import loopback_chunks, prefetch, split_speech
     from overlay import Overlay
     from pipeline import Line, handle_incoming, safe_call
-    from translate import Translator
 
     cfg = load_config(Path(__file__).with_name("config.json"))
     langs = {"listen_lang": cfg["listen_lang"], "my_lang": cfg["my_lang"]}
@@ -71,12 +80,14 @@ def main():
 
     def boot():
         try:
-            state["tr"] = Translator(cfg["deepl_api_key"])
+            if not cfg["deepl_api_key"]:
+                put(Line("in", "번역 모델 준비 중 (처음 한 번은 받느라 몇 분 걸려요)..."))
+            state["tr"], label = make_translator(cfg)
             state["rec"] = Recognizer(cfg["whisper_model"])
         except Exception as e:
             return put(Line("error", f"시작 실패: {e}"))
         threading.Thread(target=listen_forever, daemon=True).start()
-        put(Line("in", f"준비됨 — {cfg['edit_key'].upper()}: 창 옮기기 모드"))
+        put(Line("in", f"준비됨 — 번역: {label} — {cfg['edit_key'].upper()}: 창 옮기기 모드"))
 
     root = tk.Tk()
     overlay = Overlay(root, lines)

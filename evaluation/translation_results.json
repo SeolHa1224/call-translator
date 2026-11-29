@@ -1,0 +1,54 @@
+{
+  "deepl": {
+    "chrf": 47.107370353040835,
+    "median_s": 0.014805710333336415
+  },
+  "candidates": [
+    {
+      "name": "Qwen3-0.6B",
+      "repo": "jncraton/Qwen3-0.6B-ct2-int8",
+      "license": "Apache 2.0",
+      "chrf": 14.393005431791638,
+      "median_s": 0.19473949999974138,
+      "added_mb": 258,
+      "free_mb": 3237
+    },
+    {
+      "name": "NLLB-600M",
+      "repo": "JustFrederik/nllb-200-distilled-600M-ct2-int8",
+      "license": "CC BY-NC 4.0 (비상업)",
+      "chrf": 30.92724660789955,
+      "median_s": 0.09876279999934923,
+      "added_mb": 1305,
+      "free_mb": 2316
+    },
+    {
+      "name": "Qwen3-1.7B",
+      "repo": "jncraton/Qwen3-1.7B-ct2-int8",
+      "license": "Apache 2.0",
+      "chrf": 25.85276734945932,
+      "median_s": 0.2356461000008494,
+      "added_mb": 1742,
+      "free_mb": 1406
+    },
+    {
+      "name": "NLLB-1.3B",
+      "repo": "JustFrederik/nllb-200-1.3B-ct2-int8",
+      "license": "CC BY-NC 4.0 (비상업)",
+      "chrf": 30.844313231531878,
+      "median_s": 0.18614164999962668,
+      "added_mb": 1774,
+      "free_mb": 1648
+    },
+    {
+      "name": "Qwen3-4B",
+      "repo": "jncraton/Qwen3-4B-Instruct-2507-ct2-int8",
+      "license": "Apache 2.0",
+      "chrf": 29.51268088745363,
+      "median_s": 0.4559414499999548,
+      "added_mb": 3199,
+      "free_mb": 369
+    }
+  ],
+  "chosen": "NLLB-600M"
+}

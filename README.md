@@ -1,7 +1,7 @@
 # 실시간 통화 번역기 (일본어 → 한국어 자막)
 
 게임(발로란트 등), 디스코드, 기타 통화에서 **상대가 말하는 일본어를 실시간 한국어 자막으로** 띄워주는 Windows 도구.
-음성 인식은 내 GPU에서(faster-whisper), 번역은 DeepL 무료 API로 한다. 음성은 밖으로 나가지 않는다.
+음성 인식은 내 GPU에서(faster-whisper) 한다. 번역은 DeepL 키가 있으면 DeepL 무료 API로, **키가 없으면 GPU에서 도는 번역 모델(NLLB-200 600M)로** 한다. 받아서 설치만 하면 키 없이 바로 쓸 수 있다. 음성은 밖으로 나가지 않는다.
 
 <!-- TODO: 데모 GIF -->
 
@@ -12,6 +12,7 @@
 - **결과** (공개 평가, ReazonSpeech 33분 연속 음성)
   - 평가가 **실제 앱 버그를 찾아냈다**: 소리가 크면 Whisper가 일본어를 한국어로 잘못 감지해서, 제대로 받아쓴 일본어를 버리고 있었다. 고친 뒤 현재 설정의 글자 오류율(CER)이 **77.6%에서 19.3%로** 내려갔다.
   - 처음 설정 대비 CER 22.6% → 19.3%. 단, 변수를 하나씩 떼어 보니 이 평가에서 효과를 낸 건 **말 자르기 최대 길이(4초→8초)**였고, VAD 자체는 무음 틈뿐인 이 데이터에서 RMS보다 나을 게 없었다(아래 2절). 이 결과도 숨기지 않고 싣는다.
+- **키 없이 쓰기** (공개 평가, Tatoeba 300문장): GPU 번역 후보 5개를 DeepL과 비교했다. DeepL과 3점 안에 드는 후보가 없어서, 미리 정한 규칙대로 메모리·속도 조건을 지킨 후보 중 점수가 가장 높은 NLLB-600M(문장당 0.10초로 가장 빠르기도 함)을 기본값으로 골랐다. 다만 **DeepL만큼은 못 한다**(chrF 30.9 vs 47.1, 아래 4절). 그래서 키가 있으면 DeepL을 쓴다.
 
 ## 구조
 
@@ -22,7 +23,7 @@ flowchart LR
     C --> D[Whisper large-v3<br/>로컬 GPU]
     D --> E{일본어인가?<br/>감지 + 가나 판정}
     E -- 아니오 --> X[버림]
-    E -- 예 --> F[DeepL<br/>직전 3문장 맥락]
+    E -- 예 --> F[DeepL 직전 3문장 맥락<br/>키 없으면 로컬 NLLB]
     F --> G[자막 창<br/>항상 위, 클릭 통과]
 ```
 
@@ -31,9 +32,9 @@ flowchart LR
 | `audio.py` | 루프백 캡처, prefetch 스레드, VAD로 말 자르기(`split_speech`) |
 | `asr.py` | faster-whisper 인식, 지어낸 문장(환각) 거르기 |
 | `pipeline.py` | 인식+언어 판정(`recognize`), 번역까지 묶어 자막 한 줄로 |
-| `translate.py` | DeepL 호출(맥락 포함) |
+| `translate.py` | DeepL 호출(맥락 포함), 키가 없을 때 쓰는 로컬 번역(`LocalTranslator`, CTranslate2) |
 | `overlay.py` | tkinter 자막 창(Win32 클릭 통과, F9로 옮기기) |
-| `evaluation/` | 재현 가능한 인식 평가 |
+| `evaluation/` | 재현 가능한 인식 평가, 번역 모델 평가 |
 
 각 설계를 왜 그렇게 정했는지는 [docs/decisions.md](docs/decisions.md)에 질문과 답으로 정리했다.
 
@@ -83,6 +84,32 @@ flowchart LR
 - 결과: 현재 설정(D)의 CER이 **77.6%에서 19.3%로** 내려갔다.
 - 대가: 잘못 감지된 조각은 한 번 더 받아쓴다. 소리가 큰 일본어는 다수가 잘못 감지되므로(20문장 중 14개), 실제 통화에서 그런 조각의 인식 시간은 약 2배가 된다.
 
+### 4. 키 없이 쓰는 로컬 번역 고르기
+
+받은 사람이 DeepL 키를 발급받지 않아도 바로 쓰게, GPU에서 도는 번역 모델을 공개 데이터로 골랐다.
+[Tatoeba](https://tatoeba.org) 일본어–한국어 문장 쌍 300개를 번역해 chrF(글자 n-gram 일치도, 0~100)로 쟀다. 시간과 메모리는 실제 앱처럼 Whisper large-v3를 함께 올린 상태에서 쟀다.
+
+**고르는 규칙(측정 전에 정함)**: Whisper와 함께 올렸을 때 GPU 메모리가 500MB 이상 남고, 문장당 0.5초 이내일 것. 이 둘을 지키는 후보 중 작은 순으로 DeepL과 3점 이내인 첫 후보, 없으면 chrF가 가장 높은 후보.
+
+**결과** ([evaluation/translation_results.md](evaluation/translation_results.md), RTX 4060 Ti)
+
+| 후보 | 라이선스 | chrF | DeepL과 차이 | 문장당 | 늘어난 GPU 메모리 | 남은 GPU 메모리 |
+|---|---|---|---|---|---|---|
+| DeepL (기준) | — | 47.1 | — | — | — | — |
+| Qwen3-0.6B | Apache 2.0 | 14.4 | -32.7 | 0.19초 | 258 MB | 3237 MB |
+| **NLLB-600M (선택)** | CC BY-NC 4.0 | 30.9 | -16.2 | 0.10초 | 1305 MB | 2316 MB |
+| Qwen3-1.7B | Apache 2.0 | 25.9 | -21.3 | 0.24초 | 1742 MB | 1406 MB |
+| NLLB-1.3B | CC BY-NC 4.0 | 30.8 | -16.3 | 0.19초 | 1774 MB | 1648 MB |
+| Qwen3-4B-Instruct | Apache 2.0 | 29.5 | -17.6 | 0.46초 | 3199 MB | 369 MB |
+
+- **DeepL만큼 번역하는 로컬 모델은 없었다.** 가장 나은 것도 16점 차이다. 그래서 DeepL을 없애지 않고, 키가 없을 때의 기본값으로만 쓴다.
+- DeepL과 3점 안에 드는 후보가 없어서 규칙의 "없으면 chrF 최고" 쪽으로 정해졌다. NLLB는 600M과 1.3B가 거의 같았다(30.9 vs 30.8). 크기를 키워도 나아지지 않았다.
+- 모델은 남이 변환해 올린 저장소에서 받으므로, 평가한 판(커밋)으로 고정했다(`translate.LOCAL_MODEL`). 저장소가 지워지면 키 없는 첫 실행은 "시작 실패"가 되고, 그때는 DeepL 키를 넣거나 모델을 바꿔야 한다.
+- Qwen3-4B는 점수는 NLLB와 비슷하지만 번역문을 읽어 보면 구어체가 더 자연스러웠다(本気じゃないんだよな → "진심이 아니잖아"). 하지만 측정한 PC(다른 프로그램이 GPU 메모리 약 2.5GB 사용)에서 메모리 조건을 넘지 못해 규칙대로 뺐다.
+- 측정 중 앱 버그를 하나 더 찾았다. 번역 모델을 Whisper보다 먼저 올리면 CUDA 라이브러리(cublas)를 찾지 못했다. 앱은 번역기를 먼저 만들기 때문에 키 없는 사용자는 시작부터 실패했을 것이다. 같은 DLL 등록을 번역기에도 넣어 고쳤다.
+
+한계: Tatoeba 문장은 서로 독립이라 앱의 맥락(직전 3문장) 효과는 재지 않는다. 정답 번역이 하나뿐이라 맞는 다른 표현도 감점된다. Qwen에는 게임 보이스챗용으로 반말 번역을 지시했는데, 정답에는 존댓말이 많아 Qwen 점수가 낮게 나왔을 수 있다.
+
 ### 평가의 한계
 
 - 표기 차이(このあいだ/この間, 漢数字/숫자)도 오류로 센다. 남은 오류의 상당 부분이 이것이다.
@@ -107,6 +134,14 @@ flowchart LR
 
 표본은 `evaluation/manifest.txt`(문장 이름 목록)에 고정되어 있어서 다시 돌려도 같은 문장으로 측정한다. 데이터셋은 재배포할 수 없어서 저장소에 넣지 않는다.
 
+번역 모델 평가는 다음으로 돌린다. Tatoeba(약 3.6MB)와 후보 모델 5개(합계 약 8.4GB)를 받는다. DeepL 키가 있으면 기준선으로 약 1만 자를 쓴다. 번역기 앱은 꺼 두어야 GPU 메모리 측정에 섞이지 않는다.
+
+```powershell
+.venv\Scripts\python -m evaluation.translation_eval
+```
+
+표본은 `evaluation/translation_manifest.txt`(Tatoeba 문장 번호)에 고정되어 있다.
+
 ## 설치
 
 ```powershell
@@ -115,9 +150,11 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m pytest -q
 ```
 
-NVIDIA GPU(CUDA)가 필요하다. 첫 실행 때 음성 인식 모델(Whisper large-v3, 약 3GB)을 자동으로 받는다.
+NVIDIA GPU(CUDA)가 필요하다. 첫 실행 때 음성 인식 모델(Whisper large-v3, 약 3GB)과, 키가 없으면 번역 모델(NLLB-200 600M, 약 0.6GB)을 자동으로 받는다. 토큰이나 로그인은 필요 없다.
 
-### DeepL 키 넣기
+### (선택) DeepL 키 넣기
+
+키 없이도 동작한다. 키를 넣으면 번역이 더 정확해진다(4절: chrF 47.1 vs 30.9). 자막 창의 "준비됨" 줄에 지금 어느 번역기를 쓰는지 나온다. 키 없이 쓸 수 있는 언어는 일본어→한국어뿐이다.
 
 1. https://www.deepl.com/pro-api 에서 **DeepL API Free** 가입 (카드 인증을 요구하지만 무료 한도 안에서는 결제되지 않음)
 2. 계정 → API Keys에서 키 복사
@@ -153,8 +190,10 @@ NVIDIA GPU(CUDA)가 필요하다. 첫 실행 때 음성 인식 모델(Whisper la
 
 ## 기술 스택
 
-Python 3.12 · faster-whisper(CTranslate2, Whisper large-v3, int8_float16) · Silero VAD · DeepL API · soundcard(WASAPI 루프백) · tkinter + Win32 API · pytest
+Python 3.12 · faster-whisper(CTranslate2, Whisper large-v3, int8_float16) · Silero VAD · DeepL API · NLLB-200(CTranslate2) · soundcard(WASAPI 루프백) · tkinter + Win32 API · pytest
 
 ## 라이선스
 
 MIT. ReazonSpeech 데이터와 Whisper 모델은 각자의 라이선스를 따르며 이 저장소에 포함되지 않는다.
+키 없이 쓸 때 받는 번역 모델 NLLB-200(Meta)은 **CC BY-NC 4.0(비상업)** 라이선스다. 실행할 때 Hugging Face에서 받으며 이 저장소에 포함되지 않는다. 상업적으로 쓰려면 DeepL 키를 넣거나 다른 모델로 바꿔야 한다.
+번역 평가 데이터 Tatoeba는 CC BY 2.0 FR이다(문장 번호만 저장소에 있다).

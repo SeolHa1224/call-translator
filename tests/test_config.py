@@ -19,7 +19,6 @@ def test_file_overrides_defaults(tmp_path, monkeypatch):
     assert c["edit_key"] == "f7" and c["listen_lang"] == "ja"
 
 
-def test_missing_key_raises_clear_error(tmp_path, monkeypatch):
+def test_missing_key_is_allowed(tmp_path, monkeypatch):
     monkeypatch.delenv("DEEPL_API_KEY", raising=False)
-    with pytest.raises(SystemExit, match="DEEPL_API_KEY"):
-        load_config(tmp_path / "none.json")
+    assert load_config(tmp_path / "none.json")["deepl_api_key"] == ""
