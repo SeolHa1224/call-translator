@@ -52,3 +52,10 @@ def load_pairs(data_dir: Path) -> list[Pair]:
         if j in ja and k in ko and len("".join(ja[j].split())) >= MIN_JA_CHARS:
             best[j] = min(k, best.get(j, k))
     return [Pair(j, ja[j], ko[k]) for j, k in sorted(best.items())]
+
+
+def all_japanese(data_dir: Path) -> list[str]:
+    """Tatoeba 일본어 문장 전부(한국어 번역이 없는 것 포함) — 학습 데이터에서 평가 누설을 막는 데 쓴다."""
+    if not (data_dir / "jpn_sentences.tsv.bz2").exists():
+        download(data_dir)
+    return [r[2] for r in _rows(data_dir / "jpn_sentences.tsv.bz2")]

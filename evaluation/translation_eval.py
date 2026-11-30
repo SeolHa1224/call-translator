@@ -2,6 +2,7 @@
 
 실행: .venv\\Scripts\\python -m evaluation.translation_eval   (번역기 앱은 꺼 두기: GPU 메모리 측정이 섞인다)
 """
+import argparse
 import datetime
 import gc
 import json
@@ -25,6 +26,7 @@ CANDIDATES = [  # 작은 순, "저장소@커밋"(2026-11-30 측정한 판)
 ]
 LICENSE = {"Qwen3": "Apache 2.0", "NLLB": "CC BY-NC 4.0 (비상업)"}
 MAX_CHRF_GAP, MAX_MEDIAN_S, MIN_FREE_MB = 3.0, 0.5, 500  # 스펙의 고르는 규칙
+ADOPT_MIN_GAIN, ADOPT_MAX_RATIO = 2.0, 1.2  # 파인튜닝 채택 규칙(학습 전에 고정)
 
 
 def pick_sample(pairs: list[Pair], n: int = 300, seed: int = 0) -> list[Pair]:
@@ -64,6 +66,26 @@ def measure_deepl(client, sample: list[Pair], cache: Path, batch: int = 50) -> d
         cache.write_text(json.dumps({"ids": ids, "hyps": hyps, "per_sentence_s": per_s}, ensure_ascii=False),
                          encoding="utf-8")
     return {"chrf": chrf([p.ko for p in sample], hyps), "median_s": per_s, "hyps": hyps}
+
+
+def adopt(old: dict, new: dict) -> tuple[bool, str]:
+    """파인튜닝 모델 채택 규칙: 같은 실행에서 잰 기존 모델보다 chrF +2 이상, 시간·메모리는 1.2배 이내."""
+    gain = new["chrf"] - old["chrf"]
+    if gain < ADOPT_MIN_GAIN:
+        return False, f"chrF 향상 {gain:+.1f}점 (기준 +{ADOPT_MIN_GAIN:g}점 이상)"
+    if new["median_s"] > old["median_s"] * ADOPT_MAX_RATIO:
+        return False, f"문장당 시간 {new['median_s']:.2f}초 > 기존 {old['median_s']:.2f}초의 {ADOPT_MAX_RATIO}배"
+    if new["added_mb"] > old["added_mb"] * ADOPT_MAX_RATIO:
+        return False, f"추가 메모리 {new['added_mb']}MB > 기존 {old['added_mb']}MB의 {ADOPT_MAX_RATIO}배"
+    return True, f"chrF {gain:+.1f}점, 시간·메모리 기준 안"
+
+
+def parse_args(argv=None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--candidate", nargs=2, action="append", default=[], metavar=("NAME", "MODEL"),
+                    help="후보 추가(로컬 폴더, 저장소@커밋, zip#sha256=)")
+    ap.add_argument("--only", nargs="+", help="이 이름의 후보만 잰다(결과는 translation_results_finetune.*)")
+    return ap.parse_args(argv)
 
 
 def choose(rows: list[dict], deepl_chrf: float) -> str | None:
@@ -111,10 +133,12 @@ def _gpu_name() -> str:
         return "unknown"
 
 
-def _write_results(rows: list[dict], deepl: dict | None, chosen: str | None, n: int):
-    (HERE / "translation_results.json").write_text(
+def _write_results(rows: list[dict], deepl: dict | None, chosen: str | None, n: int,
+                   stem: str = "translation_results", verdict: str | None = None):
+    (HERE / f"{stem}.json").write_text(
         json.dumps({"deepl": deepl and {k: v for k, v in deepl.items() if k != "hyps"},
-                    "candidates": [{k: v for k, v in r.items() if k != "hyps"} for r in rows], "chosen": chosen},
+                    "candidates": [{k: v for k, v in r.items() if k != "hyps"} for r in rows], "chosen": chosen,
+                    "verdict": verdict},
                    ensure_ascii=False, indent=2), encoding="utf-8")
     base = deepl["chrf"] if deepl else None
     md = ["| 후보 | 저장소 | 라이선스 | chrF | DeepL과 차이 | 문장당 시간(중앙값) | 늘어난 GPU 메모리 | 남은 GPU 메모리 |",
@@ -128,18 +152,22 @@ def _write_results(rows: list[dict], deepl: dict | None, chosen: str | None, n: 
         gap = f"{r['chrf'] - base:+.1f}" if base is not None else "—"
         md.append(f"| {r['name']} | `{r['repo']}` | {r['license']} | {r['chrf']:.1f} | {gap} | {r['median_s']:.2f}초 "
                   f"| {r['added_mb']} MB | {r['free_mb']} MB |")
-    md += ["", f"고른 모델: **{chosen or '없음 (조건을 지키는 후보가 없음)'}**",
-           f"규칙: Whisper large-v3와 함께 올린 상태에서 남은 메모리 ≥ {MIN_FREE_MB} MB, 문장당 ≤ {MAX_MEDIAN_S}초, "
-           f"그중 작은 순으로 DeepL과 chrF 차이 ≤ {MAX_CHRF_GAP:g}점인 첫 후보(없으면 chrF 최고).",
-           "", f"Tatoeba 일본어→한국어 {n}문장 (CC BY 2.0 FR). GPU: {_gpu_name()}, 측정일 {datetime.date.today()}.",
+    if verdict:
+        md += ["", verdict]
+    else:
+        md += ["", f"고른 모델: **{chosen or '없음 (조건을 지키는 후보가 없음)'}**",
+               f"규칙: Whisper large-v3와 함께 올린 상태에서 남은 메모리 ≥ {MIN_FREE_MB} MB, 문장당 ≤ {MAX_MEDIAN_S}초, "
+               f"그중 작은 순으로 DeepL과 chrF 차이 ≤ {MAX_CHRF_GAP:g}점인 첫 후보(없으면 chrF 최고)."]
+    md += ["", f"Tatoeba 일본어→한국어 {n}문장 (CC BY 2.0 FR). GPU: {_gpu_name()}, 측정일 {datetime.date.today()}.",
            "", "알려진 한계:",
            "- Tatoeba 문장은 서로 독립이라 앱의 맥락(직전 3문장) 효과는 재지 않는다.",
            "- 정답 번역이 하나뿐이라 맞는 다른 표현도 감점된다.",
            "- 시간은 Whisper를 올려 둔 상태에서 번역만 잰 값이다(DeepL은 네트워크 왕복 포함)."]
-    (HERE / "translation_results.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    (HERE / f"{stem}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 
 
-def main():
+def main(argv=None):
+    args = parse_args(argv)
     from asr import Recognizer
     import deepl
 
@@ -159,8 +187,11 @@ def main():
 
     rec = Recognizer("large-v3")  # 실제 앱처럼 Whisper를 올려 둔 상태에서 잰다
     rows = []
-    for name, repo in CANDIDATES:
-        row = {"name": name, "repo": repo, "license": LICENSE[name.split("-")[0]]}
+    candidates = CANDIDATES + [tuple(c) for c in args.candidate]
+    if args.only:
+        candidates = [c for c in candidates if c[0] in args.only]
+    for name, repo in candidates:
+        row = {"name": name, "repo": repo, "license": LICENSE.get(name.split("-")[0], "—")}
         before, total = _gpu_mb()
         try:
             tr = LocalTranslator(repo)
@@ -181,6 +212,8 @@ def main():
         gc.collect()
     del rec
 
+    if args.only:  # 파인튜닝 비교: 기존 결과를 덮지 않고, DeepL 규칙 대신 채택 규칙으로
+        return _finetune_verdict(rows, base, sample, out)
     chosen = choose(rows, base["chrf"]) if base else None
     _write_results(rows, base, chosen, len(sample))
     if chosen and base:
@@ -189,6 +222,26 @@ def main():
         (out / "blind.md").write_text(md, encoding="utf-8")
         (out / "blind_key.json").write_text(json.dumps({"a": chosen, "b": "DeepL", "key": key}), encoding="utf-8")
     print(f"결과: {HERE / 'translation_results.md'}")
+
+
+def _finetune_verdict(rows: list[dict], base: dict | None, sample: list[Pair], out: Path):
+    by = {r["name"]: r for r in rows if "error" not in r}
+    old = by.get("NLLB-600M")
+    lines = []
+    for new in (r for r in rows if r["name"] != "NLLB-600M"):
+        if old is None or "error" in new:
+            lines.append(f"- {new['name']}: 비교 불가 (기존 NLLB-600M 또는 이 후보의 측정 실패)")
+            continue
+        ok, why = adopt(old, new)
+        lines.append(f"- {new['name']}: **{'채택 후보 (블라인드 판정으로)' if ok else '불채택'}** — {why}")
+        if ok:
+            md, key = make_blind(sample, new["hyps"], old["hyps"])
+            (out / "blind_ft.md").write_text(md, encoding="utf-8")
+            (out / "blind_ft_key.json").write_text(json.dumps({"a": new["name"], "b": "NLLB-600M", "key": key}),
+                                                   encoding="utf-8")
+    verdict = "채택 규칙(같은 실행의 NLLB-600M 대비 chrF +2점 이상, 시간·메모리 1.2배 이내):\n" + "\n".join(lines)
+    _write_results(rows, base, None, len(sample), stem="translation_results_finetune", verdict=verdict)
+    print(verdict)
 
 
 if __name__ == "__main__":

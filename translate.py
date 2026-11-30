@@ -1,4 +1,12 @@
 """번역: 키가 있으면 DeepL API Free, 없으면 GPU에서 도는 로컬 모델(CTranslate2)."""
+import hashlib
+import os
+import shutil
+import urllib.request
+import zipfile
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
 import deepl
 
 # 키 없을 때 쓰는 모델(evaluation/translation_results.md). "저장소@커밋": 남의 변환본이라 평가한 판으로 고정한다
@@ -39,31 +47,91 @@ def clean_output(raw: str) -> str:
     return line.strip()
 
 
-class LocalTranslator:
-    """일본어→한국어 전용. 모델은 첫 실행 때 Hugging Face에서 받는다(게이트 없는 공개 저장소, 토큰 불필요)."""
+class ModelFileError(RuntimeError):
+    pass
 
-    def __init__(self, repo: str, device: str = "cuda", compute_type: str = "int8_float16"):
-        self._setup(repo)
+
+def model_cache_dir() -> Path:
+    base = os.environ.get("LOCALAPPDATA")
+    return Path(base) / "call-translator" / "models" if base else Path.home() / ".call-translator" / "models"
+
+
+def fetch_zip(url: str, sha256: str, cache_dir: Path) -> Path:
+    """zip 모델을 받아 해시를 확인하고 푼다. 이미 풀려 있으면 받지 않는다."""
+    zip_name = unquote(Path(urlparse(url).path).name)
+    target = cache_dir / Path(zip_name).stem
+    if target.exists():
+        return target
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    part = cache_dir / (zip_name + ".part")  # 끊긴 다운로드를 완성본으로 착각하지 않게 — 매번 처음부터 받는다
+    digest = hashlib.sha256()
+    with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:
+        while chunk := r.read(1 << 20):
+            digest.update(chunk)
+            f.write(chunk)
+    if digest.hexdigest() != sha256.lower():
+        part.unlink()
+        raise ModelFileError(f"모델 파일이 손상됨 (해시 불일치): {zip_name}")
+    tmp = cache_dir / (target.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        with zipfile.ZipFile(part) as z:
+            for m in z.namelist():
+                if not (tmp / m).resolve().is_relative_to(tmp.resolve()):  # 경로 탈출 막기
+                    raise ModelFileError(f"모델 파일이 손상됨 (잘못된 경로): {m}")
+            z.extractall(tmp)
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        part.unlink(missing_ok=True)
+        raise
+    tmp.replace(target)
+    part.unlink()
+    return target
+
+
+class LocalTranslator:
+    """일본어→한국어 전용. 모델은 첫 실행 때 받는다(공개 주소, 토큰 불필요)."""
+
+    def __init__(self, model: str, device: str = "cuda", compute_type: str = "int8_float16"):
+        self._setup(model)
         self._load(device, compute_type)
 
-    def _setup(self, repo: str):
-        repo, _, self.revision = repo.partition("@")  # "저장소@커밋"이면 그 커밋으로 고정
-        self.repo, self.revision = repo, self.revision or None
-        self.label = f"로컬({repo.split('/')[-1]})"
-        self._kind = "nllb" if "nllb" in repo.lower() else "chatml"
-        self._no_think = "Qwen3" in repo and "Instruct-2507" not in repo  # 2507 Instruct는 생각 모드가 없음
+    def _setup(self, model: str):
+        """모델 출처 세 가지: "저장소@커밋"(Hugging Face), 로컬 폴더(절대 경로), "https://…/x.zip#sha256=…"."""
+        if "://" in model:
+            url, _, frag = model.partition("#")
+            self._source = ("zip", url, frag.removeprefix("sha256="))
+            name = Path(urlparse(url).path).stem
+        elif Path(model).is_absolute():
+            self._source = ("dir", Path(model))
+            name = Path(model).name
+        else:
+            repo, _, rev = model.partition("@")  # "저장소@커밋"이면 그 커밋으로 고정
+            self._source = ("hub", repo, rev or None)
+            name = repo.split("/")[-1]
+        self.label = f"로컬({name})"
+        self._kind = "nllb" if "nllb" in name.lower() else "chatml"
+        self._no_think = "Qwen3" in name and "Instruct-2507" not in name  # 2507 Instruct는 생각 모드가 없음
+
+    def _resolve(self) -> Path:
+        kind, *rest = self._source
+        if kind == "dir":
+            return rest[0]
+        if kind == "zip":
+            return fetch_zip(rest[0], rest[1], model_cache_dir())
+        from huggingface_hub import snapshot_download
+        return Path(snapshot_download(rest[0], revision=rest[1]))
 
     def _load(self, device: str, compute_type: str):
         import ctranslate2  # 무거운 import는 여기서만: `import app`이 GPU 라이브러리를 부르지 않게
-        from huggingface_hub import snapshot_download
         from tokenizers import Tokenizer
 
         from asr import _add_cuda_dlls
         _add_cuda_dlls()  # Whisper보다 먼저 올려도 cublas64_12.dll을 찾게
-        path = snapshot_download(self.repo, revision=self.revision)
+        path = self._resolve()
         self._tok = Tokenizer.from_file(f"{path}/tokenizer.json")
         cls = ctranslate2.Translator if self._kind == "nllb" else ctranslate2.Generator
-        self._gen = cls(path, device=device, compute_type=compute_type)
+        self._gen = cls(str(path), device=device, compute_type=compute_type)
 
     def translate(self, text: str, source: str, target: str, context: str = "") -> str:
         if (source, target) != ("ja", "ko"):

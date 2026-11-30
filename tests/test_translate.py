@@ -148,3 +148,103 @@ def test_model_revision_is_pinned(monkeypatch):
 def test_default_model_is_pinned():
     from translate import LOCAL_MODEL
     assert "@" in LOCAL_MODEL
+
+
+def _make_zip(tmp_path):
+    """가짜 모델 zip을 만들고 (file:// 주소, sha256, zip 경로)를 돌려준다."""
+    import hashlib
+    import zipfile
+    z = tmp_path / "src" / "nllb-test-v1.zip"
+    z.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("model.bin", b"weights")
+        f.writestr("tokenizer.json", "{}")
+    return z.as_uri(), hashlib.sha256(z.read_bytes()).hexdigest(), z
+
+
+def test_fetch_zip_verifies_and_extracts(tmp_path):
+    from translate import fetch_zip
+    url, digest, _ = _make_zip(tmp_path)
+    d = fetch_zip(url, digest, tmp_path / "cache")
+    assert (d / "model.bin").exists() and (d / "tokenizer.json").exists() and d.name == "nllb-test-v1"
+
+
+def test_fetch_zip_skips_when_present(tmp_path):
+    from translate import fetch_zip
+    url, digest, z = _make_zip(tmp_path)
+    d1 = fetch_zip(url, digest, tmp_path / "cache")
+    z.unlink()  # 원본을 지워도 다시 받지 않는다
+    assert fetch_zip(url, digest, tmp_path / "cache") == d1
+
+
+def test_hash_mismatch_deletes_and_raises(tmp_path):
+    from translate import ModelFileError, fetch_zip
+    url, _, _ = _make_zip(tmp_path)
+    with pytest.raises(ModelFileError, match="손상"):
+        fetch_zip(url, "0" * 64, tmp_path / "cache")
+    assert not [p for p in (tmp_path / "cache").rglob("*") if p.is_file()]
+
+
+def test_partial_download_not_used(tmp_path):
+    from translate import fetch_zip
+    url, digest, z = _make_zip(tmp_path)
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / (z.name + ".part")).write_bytes(b"half")
+    assert (fetch_zip(url, digest, cache) / "model.bin").read_bytes() == b"weights"
+
+
+def test_zip_path_escape_rejected(tmp_path):
+    import hashlib
+    import zipfile
+    from translate import ModelFileError, fetch_zip
+    z = tmp_path / "evil.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("../outside.txt", "x")
+    with pytest.raises(ModelFileError):
+        fetch_zip(z.as_uri(), hashlib.sha256(z.read_bytes()).hexdigest(), tmp_path / "cache")
+    assert not (tmp_path / "outside.txt").exists()
+
+
+def test_cache_dir_fallback(monkeypatch, tmp_path):
+    from pathlib import Path
+    from translate import model_cache_dir
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert model_cache_dir() == tmp_path / ".call-translator" / "models"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "la"))
+    assert model_cache_dir() == tmp_path / "la" / "call-translator" / "models"
+
+
+def test_local_folder_skips_hub(monkeypatch, tmp_path):
+    import huggingface_hub
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *a, **k: pytest.fail("hub 호출"))
+    tr = LocalTranslator.__new__(LocalTranslator)
+    tr._setup(str(tmp_path / "nllb-ft"))
+    (tmp_path / "nllb-ft").mkdir()
+    assert tr._resolve() == tmp_path / "nllb-ft" and tr._kind == "nllb" and tr.label == "로컬(nllb-ft)"
+
+
+def test_zip_url_model_string(monkeypatch, tmp_path):
+    import translate
+    seen = {}
+    monkeypatch.setattr(translate, "fetch_zip", lambda url, sha, cache: seen.update(url=url, sha=sha) or tmp_path)
+    tr = LocalTranslator.__new__(LocalTranslator)
+    tr._setup("https://github.com/a/b/releases/download/t/nllb-600m-ja-ko-ft-v1.zip#sha256=" + "ab" * 32)
+    assert tr.label == "로컬(nllb-600m-ja-ko-ft-v1)" and tr._kind == "nllb"
+    assert tr._resolve() == tmp_path
+    assert seen == {"url": "https://github.com/a/b/releases/download/t/nllb-600m-ja-ko-ft-v1.zip", "sha": "ab" * 32}
+
+
+def test_local_folder_path_passed_as_str(monkeypatch, tmp_path):
+    # ctranslate2는 Path를 받지 못한다(TypeError) — 변환한 모델 폴더를 앱이 그대로 읽어야 한다
+    import ctranslate2
+    import tokenizers
+    seen = {}
+    monkeypatch.setattr("asr._add_cuda_dlls", lambda: None)
+    monkeypatch.setattr(tokenizers.Tokenizer, "from_file", staticmethod(lambda p: None))
+    monkeypatch.setattr(ctranslate2, "Translator", lambda path, **k: seen.update(path=path))
+    tr = LocalTranslator.__new__(LocalTranslator)
+    tr._setup(str(tmp_path / "nllb-ft"))
+    tr._load("cuda", "int8_float16")
+    assert seen["path"] == str(tmp_path / "nllb-ft")
