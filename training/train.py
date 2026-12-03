@@ -53,6 +53,7 @@ def main(argv=None):
     ap.add_argument("--max_train", type=int)
     ap.add_argument("--max_dev", type=int)
     ap.add_argument("--max_steps", type=int, default=-1)
+    ap.add_argument("--epochs", type=float, default=1)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--accum", type=int, default=4)
     ap.add_argument("--eval_steps", type=int, default=2000)
@@ -82,7 +83,7 @@ def main(argv=None):
 
     targs = Seq2SeqTrainingArguments(
         output_dir=str(args.out / "ckpt"), bf16=True, optim="adafactor", learning_rate=1e-4, warmup_steps=500,
-        lr_scheduler_type="linear", num_train_epochs=1, max_steps=args.max_steps,
+        lr_scheduler_type="linear", num_train_epochs=args.epochs, max_steps=args.max_steps,
         per_device_train_batch_size=args.batch, gradient_accumulation_steps=args.accum, per_device_eval_batch_size=8,
         eval_strategy="steps", eval_steps=args.eval_steps, save_steps=args.eval_steps, save_total_limit=2,
         load_best_model_at_end=True, metric_for_best_model="chrf", greater_is_better=True,

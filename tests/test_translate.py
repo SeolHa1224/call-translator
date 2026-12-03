@@ -146,8 +146,12 @@ def test_model_revision_is_pinned(monkeypatch):
 
 
 def test_default_model_is_pinned():
+    # 기본값은 우리가 학습한 zip — 해시로 고정해야 Release 파일이 바뀌어도 조용히 다른 모델을 쓰지 않는다
+    import re
     from translate import LOCAL_MODEL
-    assert "@" in LOCAL_MODEL
+    url, _, frag = LOCAL_MODEL.partition("#")
+    assert url.startswith("https://github.com/") and url.endswith(".zip")
+    assert re.fullmatch(r"sha256=[0-9a-f]{64}", frag)
 
 
 def _make_zip(tmp_path):

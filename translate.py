@@ -9,8 +9,9 @@ from urllib.parse import unquote, urlparse
 
 import deepl
 
-# 키 없을 때 쓰는 모델(evaluation/translation_results.md). "저장소@커밋": 남의 변환본이라 평가한 판으로 고정한다
-LOCAL_MODEL = "JustFrederik/nllb-200-distilled-600M-ct2-int8@302d78f00e6fdb50a1064059df7c392b735e9d05"
+# 키 없을 때 쓰는 모델: NLLB-600M을 큰 번역 모델의 번역으로 추가 학습한 것(docs/decisions.md 12번). 해시로 고정
+LOCAL_MODEL = ("https://github.com/SeolHa1224/call-translator/releases/download/model-nllb-600m-ja-ko-distill-v4/"
+               "nllb-600m-ja-ko-distill-v4.zip#sha256=fb2963c7f61fbff83ee1e21f60c804d4cde175d2f8f56318d1e6cf78709f9a8d")
 MAX_NEW_TOKENS = 96  # 끝 토큰을 안 내고 계속 생성해도 지연이 이 길이에서 묶이게
 # 말투는 원문을 따른다: 반말로 고정하면 존댓말 원문까지 반말이 된다(평가에서 확인, translation_results_casual_prompt.md)
 SYSTEM = ("You translate Japanese game voice chat into natural Korean. Keep the speaker's politeness level: "
