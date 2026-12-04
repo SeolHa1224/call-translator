@@ -1,0 +1,10 @@
+# 학습 전용(앱 실행에는 필요 없음). OneDrive 밖 가상환경에 설치한다:
+#   py -3.12 -m venv %USERPROFILE%/call-translator-train/venv
+#   %USERPROFILE%/call-translator-train/venv/Scripts/python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
+#   %USERPROFILE%/call-translator-train/venv/Scripts/python -m pip install -r requirements-train.txt
+transformers>=4.44,<5
+accelerate
+sentencepiece
+ctranslate2==4.9.1  # 앱과 같은 판: 변환한 모델을 앱이 그대로 읽게
+numpy
+deepl  # convert.py가 앱의 translate.LocalTranslator로 변환 결과를 확인할 때 translate.py가 import함

@@ -1,8 +1,11 @@
 faster-whisper>=1.1
+ctranslate2>=4.5  # 로컬 번역 (faster-whisper와 함께 설치됨)
+tokenizers
+huggingface_hub
 nvidia-cublas-cu12
 nvidia-cudnn-cu12==9.*
 soundcard>=0.4.3
 numpy
-deepl>=2.0
+deepl>=2.0  # 선택: config.json에 키가 있을 때만 사용
 keyboard
 pytest

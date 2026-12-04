@@ -1,0 +1,28 @@
+{
+  "deepl": {
+    "chrf": 47.107370353040835,
+    "median_s": 0.014805710333336415
+  },
+  "candidates": [
+    {
+      "name": "NLLB-600M",
+      "repo": "JustFrederik/nllb-200-distilled-600M-ct2-int8@302d78f00e6fdb50a1064059df7c392b735e9d05",
+      "license": "CC BY-NC 4.0 (비상업)",
+      "chrf": 30.92724660789955,
+      "median_s": 0.04992369999672519,
+      "added_mb": 846,
+      "free_mb": 4850
+    },
+    {
+      "name": "NLLB-600M-ft",
+      "repo": "local fine-tune (OpenSubtitles 150k, not published)",
+      "license": "CC BY-NC 4.0 (비상업)",
+      "chrf": 27.676703904191278,
+      "median_s": 0.0454156999985571,
+      "added_mb": 872,
+      "free_mb": 4842
+    }
+  ],
+  "chosen": null,
+  "verdict": "채택 규칙(같은 실행의 NLLB-600M 대비 chrF +2점 이상, 시간·메모리 1.2배 이내):\n- NLLB-600M-ft: **불채택** — chrF 향상 -3.3점 (기준 +2점 이상)"
+}
