@@ -12,9 +12,13 @@ def test_key_uses_deepl(monkeypatch):
 
 
 def test_no_key_uses_local(monkeypatch):
-    monkeypatch.setattr(app, "LocalTranslator", lambda repo: SimpleNamespace(label=f"로컬({repo})"))
+    seen = {}
+    monkeypatch.setattr(app, "LocalTranslator",
+                        lambda repo, **kw: seen.update(kw) or SimpleNamespace(label=f"로컬({repo})"))
     tr, label = app.make_translator({"deepl_api_key": "", "listen_lang": "ja", "my_lang": "ko"})
     assert label.startswith("로컬(")
+    # 게임과 GPU 메모리를 나눠 쓰지 않게 번역은 CPU에서 (실측: 앱 최고 3.2GB → 2.3GB, 번역 결과는 같음)
+    assert seen == {"device": "cpu", "compute_type": "int8"}
 
 
 def test_no_key_other_langs_refused():
@@ -23,7 +27,7 @@ def test_no_key_other_langs_refused():
 
 
 def test_download_failure_becomes_error(monkeypatch):
-    def boom(repo):
+    def boom(repo, **kw):
         raise OSError("offline")
     monkeypatch.setattr(app, "LocalTranslator", boom)
     with pytest.raises(OSError):  # boot()의 기존 try/except가 "시작 실패: …" 줄로 바꾼다

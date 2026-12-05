@@ -29,7 +29,8 @@ def make_translator(cfg: dict):
         return Translator(cfg["deepl_api_key"]), "DeepL"
     if (cfg["listen_lang"], cfg["my_lang"]) != ("ja", "ko"):  # 평가하지 않은 조합을 조용히 돌리지 않는다
         raise RuntimeError("이 언어 조합은 DeepL 키가 필요합니다 (config.json의 deepl_api_key)")
-    tr = LocalTranslator(LOCAL_MODEL)
+    # CPU에서: 게임에 GPU 메모리를 약 0.9GB 더 남긴다. 번역 결과는 같고 문장당 0.06 → 0.22초 (docs/decisions.md 14번)
+    tr = LocalTranslator(LOCAL_MODEL, device="cpu", compute_type="int8")
     return tr, tr.label
 
 

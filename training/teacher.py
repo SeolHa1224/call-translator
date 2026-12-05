@@ -48,9 +48,24 @@ def translate_one(text: str, url: str = URL) -> str:
         return json.load(r)["content"].strip()
 
 
-def translate(texts: list[str], workers: int = 32) -> list[str]:
+CHAT_SYSTEM = ("You are a professional Japanese-to-Korean translator. Translate the user's Japanese text into natural "
+               "Korean. Keep the speaker's politeness level: casual Japanese becomes casual Korean (반말), polite "
+               "Japanese becomes polite Korean (존댓말). Output only the Korean translation.")
+
+
+def translate_chat_one(text: str, url: str = URL) -> str:
+    """일반 대화 모델(Qwen3.6, Gemma 4 등)용: 서버의 채팅 템플릿을 쓰고 생각 모드는 끈다."""
+    body = json.dumps({"messages": [{"role": "system", "content": CHAT_SYSTEM}, {"role": "user", "content": text}],
+                       "max_tokens": 96, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False}})
+    req = urllib.request.Request(url.replace("/completion", "/v1/chat/completions"), body.encode(),
+                                 {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.load(r)["choices"][0]["message"]["content"].strip()
+
+
+def translate(texts: list[str], workers: int = 32, chat: bool = False) -> list[str]:
     with ThreadPoolExecutor(workers) as ex:  # 서버 슬롯 수만큼 동시에 보내야 GPU가 묶어서 처리한다
-        return list(ex.map(translate_one, texts))
+        return list(ex.map(translate_chat_one if chat else translate_one, texts))
 
 
 def usable(ko: str) -> bool:
@@ -74,14 +89,14 @@ def polite_ja(ja: str) -> bool:
     return bool(_POLITE_JA.search(ja.strip()))
 
 
-def generate(src: Path, dst: Path, limit: int, chunk: int = 512) -> None:
+def generate(src: Path, dst: Path, limit: int, chunk: int = 512, chat: bool = False, workers: int = 32) -> None:
     rows = [json.loads(line) for line in src.read_text(encoding="utf-8").splitlines() if line.strip()][:limit]
     done = sum(1 for _ in dst.open(encoding="utf-8")) if dst.exists() else 0  # 끊겨도 이어서
     start = time.perf_counter()
     with dst.open("a", encoding="utf-8") as f:
         for i in range(done, len(rows), chunk):
             part = rows[i:i + chunk]
-            for r, ko in zip(part, translate([r["ja"] for r in part])):
+            for r, ko in zip(part, translate([r["ja"] for r in part], workers, chat)):
                 f.write(json.dumps({"ja": r["ja"], "ko": ko, "ko_orig": r["ko"]}, ensure_ascii=False) + "\n")
             f.flush()
             n = i + len(part) - done
@@ -93,20 +108,23 @@ def main(argv=None):
     ap.add_argument("--eval", action="store_true", help="Tatoeba 평가 300문장으로 점수만 잰다")
     ap.add_argument("--gen", nargs=2, type=Path, metavar=("IN", "OUT"))
     ap.add_argument("--limit", type=int, default=40000)
+    ap.add_argument("--chat", action="store_true", help="일반 대화 모델(채팅 템플릿)로 번역")
+    ap.add_argument("--name", default="SeedX-q6k", help="평가 결과 파일·출력에 붙일 이름")
+    ap.add_argument("--workers", type=int, default=32)
     args = ap.parse_args(argv)
     if args.gen:
-        generate(*args.gen, args.limit)
+        generate(*args.gen, args.limit, chat=args.chat, workers=args.workers)
     if args.eval:
         from evaluation.tatoeba import load_pairs
         from evaluation.translation_eval import load_or_make_manifest
         ev = ROOT / "evaluation"
         sample = load_or_make_manifest(ev / "translation_manifest.txt", load_pairs(ev / "data" / "tatoeba"))
         start = time.perf_counter()
-        hyps = translate([p.ja for p in sample])
+        hyps = translate([p.ja for p in sample], args.workers, args.chat)
         per_s = (time.perf_counter() - start) / len(sample)
-        print(f"Seed-X-PPO-7B Q6_K: chrF {chrf([p.ko for p in sample], hyps):.1f}, 문장당 {per_s:.3f}초(32개 동시), "
-              f"망가진 출력 {sum(not usable(h) for h in hyps)}개")
-        (ev / "out" / "translation_SeedX-q6k.txt").write_text(
+        print(f"{args.name}: chrF {chrf([p.ko for p in sample], hyps):.1f}, 문장당 {per_s:.3f}초({args.workers}개 동시), "
+              f"망가진 출력 {sum(not usable(h) for h in hyps)}개, 존댓말 {sum(map(polite, hyps))}개")
+        (ev / "out" / f"translation_{args.name}.txt").write_text(
             "\n\n".join(f"원문: {p.ja}\n정답: {p.ko}\n번역: {h}" for p, h in zip(sample, hyps)) + "\n", encoding="utf-8")
 
 

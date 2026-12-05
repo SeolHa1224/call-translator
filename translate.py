@@ -1,4 +1,4 @@
-"""번역: 키가 있으면 DeepL API Free, 없으면 GPU에서 도는 로컬 모델(CTranslate2)."""
+"""번역: 키가 있으면 DeepL API Free, 없으면 내 PC에서 도는 로컬 모델(CTranslate2, 앱은 CPU에서 돌린다)."""
 import hashlib
 import os
 import shutil
@@ -9,7 +9,7 @@ from urllib.parse import unquote, urlparse
 
 import deepl
 
-# 키 없을 때 쓰는 모델: NLLB-600M을 큰 번역 모델의 번역으로 추가 학습한 것(docs/decisions.md 12번). 해시로 고정
+# 키 없을 때 쓰는 모델: NLLB-600M을 큰 번역 모델의 번역으로 추가 학습한 것(docs/decisions.md 13번). 해시로 고정
 LOCAL_MODEL = ("https://github.com/SeolHa1224/call-translator/releases/download/model-nllb-600m-ja-ko-distill-v4/"
                "nllb-600m-ja-ko-distill-v4.zip#sha256=fb2963c7f61fbff83ee1e21f60c804d4cde175d2f8f56318d1e6cf78709f9a8d")
 MAX_NEW_TOKENS = 96  # 끝 토큰을 안 내고 계속 생성해도 지연이 이 길이에서 묶이게
